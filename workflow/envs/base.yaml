@@ -1,0 +1,5 @@
+# Plain shell utilities, pinned so the checksum and version steps behave the same
+# everywhere rather than depending on whatever the host happens to have.
+channels: [conda-forge]
+dependencies:
+  - coreutils=9.5

@@ -1,0 +1,7 @@
+channels: [conda-forge, bioconda]
+dependencies:
+  - snippy=4.6
+  - gubbins=3.3
+  - snp-sites=2.5
+  - snp-dists=0.8
+  - iqtree=2.3

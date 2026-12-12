@@ -1,0 +1,4 @@
+sample	platform	fq1	fq2	long
+ISO001	illumina	/path/to/ISO001_R1.fastq.gz	/path/to/ISO001_R2.fastq.gz	
+ISO002	nanopore			/path/to/ISO002.fastq.gz
+ISO003	hybrid	/path/to/ISO003_R1.fastq.gz	/path/to/ISO003_R2.fastq.gz	/path/to/ISO003.fastq.gz

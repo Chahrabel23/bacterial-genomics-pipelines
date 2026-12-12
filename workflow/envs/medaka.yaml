@@ -1,0 +1,5 @@
+# Medaka pins its own TensorFlow build, so it is kept apart from the other
+# assembly tools to stop conda resolving an incompatible stack for all of them.
+channels: [conda-forge, bioconda]
+dependencies:
+  - medaka=2.0

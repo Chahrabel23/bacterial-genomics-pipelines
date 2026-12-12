@@ -1,0 +1,28 @@
+name: workflow
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Snakemake needs Python >= 3.11, so this job pins 3.12 rather than
+      # using a matrix that cannot resolve the dependency.
+      - run: pip install "snakemake>=8" biopython
+      - name: Build the synthetic test dataset
+        run: python test/make_test_data.py --outdir test/data
+      - name: Create placeholder database paths
+        run: mkdir -p test/data/db/bakta && touch test/data/db/uniref100.KO.1.dmnd
+      - name: Lint
+        run: snakemake --configfile test/config_test.yaml --lint
+      - name: Resolve the full DAG
+        run: snakemake --configfile test/config_test.yaml --cores 2 -n
+      - name: Resolve a partial target
+        run: snakemake --configfile test/config_test.yaml --config targets='["assembly"]' --cores 2 -n

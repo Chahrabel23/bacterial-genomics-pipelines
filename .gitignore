@@ -3,3 +3,9 @@ config/databases.sh
 INPUT*/
 Input_*/
 Output_*/
+
+# Workflow run outputs and generated test data
+results/
+logs/
+.snakemake/
+test/data/

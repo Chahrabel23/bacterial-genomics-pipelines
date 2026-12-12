@@ -1,0 +1,44 @@
+# bacterial-genomics-pipelines
+#
+# Bacterial whole-genome sequencing, from reads to assemblies, annotation, typing
+# and a core-genome phylogeny.
+#
+#   FASTQ -> trimmed reads -> assembly -> assembly QC -> annotation
+#                                      -> MLST / AMR / plasmids
+#                                      -> core SNP alignment -> tree
+#
+# Illumina, Nanopore and hybrid input are handled by three assembly routes that
+# converge on one canonical assembly path, so everything downstream is written once.
+#
+# How far the run goes is set by `targets` in the config, which is why this is one
+# workflow rather than four that each re-implement assembly:
+#
+#   snakemake --use-conda --cores 16                              # everything
+#   snakemake --use-conda --cores 16 --config targets='["assembly","assembly_qc"]'
+#
+# Author: Chahrazed Belhout
+
+import re
+
+from snakemake.utils import min_version
+
+min_version("8.0")
+
+configfile: "config/config.yaml"
+
+PIPELINE_VERSION = "0.1.0"
+
+
+include: "rules/common.smk"
+include: "rules/reads.smk"
+include: "rules/assembly.smk"
+include: "rules/assembly_qc.smk"
+include: "rules/typing.smk"
+include: "rules/phylo.smk"
+include: "rules/versions.smk"
+include: "rules/report.smk"
+
+
+rule all:
+    input:
+        wanted(),

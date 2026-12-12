@@ -1,0 +1,38 @@
+# Test configuration: the synthetic dataset from test/make_test_data.py.
+#
+#   python test/make_test_data.py --outdir test/data
+#   snakemake --configfile test/config_test.yaml --cores 4 --use-conda -n
+#
+# The database paths point at empty placeholder files. They exist so the DAG
+# resolves in a dry run; a real run needs real Bakta and CheckM2 databases.
+
+run_id: "TEST"
+samples: "test/data/samples_test.tsv"
+
+targets: ["assembly", "assembly_qc", "annotation", "typing", "phylogeny"]
+
+reference:
+  fasta: "test/data/reference.fasta"
+
+databases:
+  bakta: "test/data/db/bakta"
+  checkm2: "test/data/db/uniref100.KO.1.dmnd"
+  busco: "test/data/db/busco_downloads"
+  amrfinder: ""
+  host_genome: ""
+
+params:
+  fastp: "--length_required 50"
+  filtlong: "--min_length 500 --keep_percent 95"
+  flye_mode: "--nano-raw"
+  medaka_model: "r941_min_sup_g507"
+  busco_lineage: "bacteria_odb10"
+  amr_min_identity: 90
+  snippy: "--mincov 4 --minfrac 0.9"
+  iqtree_model: "GTR+G+ASC"
+  iqtree_bootstrap: 1000
+  qc_thresholds:
+    max_contigs: 500
+    min_n50: 5000
+    min_completeness: 80.0
+    max_contamination: 10.0

@@ -1,15 +1,97 @@
 # bacterial-genomics-pipelines
 
-Bash scripts I use for bacterial whole-genome sequencing at the University of Bern (Institute of
-Veterinary Bacteriology and Institute for Infectious Diseases). They take Illumina, Oxford Nanopore
-or PacBio reads through QC, assembly, assembly QC, annotation, typing and resistance gene
-detection, and comparative genomics.
+Bacterial whole-genome sequencing at the University of Bern (Institute of Veterinary
+Bacteriology and Institute for Infectious Diseases), from reads to assemblies,
+annotation, typing and a core-genome phylogeny.
 
-Each script works on a folder of input files, runs one tool per sample and writes one output folder
-per sample. The tool version is written in the header of each script. They run on Linux with one
-conda environment per tool, on a workstation or on the UBELIX SLURM cluster.
+The repository holds two things:
 
-## Layout
+- **`workflow/`** — a Snakemake workflow that runs the whole chain reproducibly, with one
+  conda environment per tool, a sample sheet it validates before starting, and a run
+  report. This is the thing to use.
+- **the numbered script folders** — the individual bash scripts the workflow was built
+  from. They are kept because they are what I actually reach for when I want one tool on
+  one folder of files, and because each one names the exact tool version it was written
+  against.
+
+## The workflow
+
+```
+FASTQ ─► trimmed reads ─► assembly ─► assembly QC ─► annotation
+                                   ├─► MLST / AMR / plasmids
+                                   └─► core SNP alignment ─► tree
+```
+
+Illumina, Nanopore and hybrid input take three different assembly routes that converge on
+one canonical assembly path, so everything downstream is written once rather than three
+times.
+
+```bash
+python test/make_test_data.py --outdir test/data      # synthetic 3-isolate dataset
+snakemake --configfile test/config_test.yaml --use-conda --cores 8 -n   # dry run
+snakemake --use-conda --cores 16                       # a real run, using config/config.yaml
+```
+
+### Stages
+
+How far a run goes is set by `targets` in the config. Each stage implies the ones before
+it, which is why this is one workflow rather than four that each re-implement assembly.
+
+| Stage | What runs | Main output |
+|---|---|---|
+| `assembly` | fastp or Porechop/Filtlong, then Unicycler (short), Flye + Medaka (long) or Unicycler + Polypolish + Pypolca (hybrid) | `results/assembly/{sample}/{sample}.fasta` |
+| `assembly_qc` | FastQC, NanoPlot, QUAST, BUSCO, CheckM2 | `results/summary/assembly_qc.tsv` |
+| `annotation` | Bakta | `results/annotation/{sample}/` |
+| `typing` | MLST, AMRFinderPlus, PlasmidFinder | `results/summary/typing.tsv`, `amr_matrix.tsv` |
+| `phylogeny` | Snippy, snippy-core, Gubbins, snp-sites, snp-dists, IQ-TREE | `results/phylogeny/core.treefile`, `snp_distances.tsv` |
+
+```bash
+# assemble and check, nothing else
+snakemake --use-conda --cores 16 --config targets='["assembly","assembly_qc"]'
+```
+
+### Some choices worth knowing about
+
+**Contigs are renamed to `{sample}_contig_N`.** Assemblers each name contigs their own
+way, and once several isolates are in one alignment or one BLAST database a contig called
+`1` cannot be traced back. The original header is kept in the description.
+
+**Recombination is removed before the tree.** Gubbins runs between the core alignment and
+IQ-TREE. Without it a recombined region shared by two unrelated isolates pulls them
+together and makes an outbreak cluster look tighter than it is.
+
+**QC thresholds flag, they do not filter.** A genome over the contig limit or the
+contamination limit is reported with the reason in `results/summary/assembly_qc.tsv` and
+left in. Dropping it silently is how a mixed culture becomes someone else's problem.
+
+**Tool versions are read inside the conda environment that ran the tool**, not from the
+config, so `results/pipeline_info/software_versions.tsv` records what actually produced
+the results.
+
+**The sample sheet is validated before anything starts.** A Nanopore row with no long-read
+file, a duplicated sample name or an unknown platform stops the run immediately rather
+than after an hour of assembly.
+
+### Databases
+
+Bakta and CheckM2 need databases downloaded separately; set the paths in `config/config.yaml`.
+BUSCO downloads its lineage on first use. AMRFinderPlus ships its own database. A host
+genome is optional and only used to remove host long reads before assembly.
+
+### How far this has been tested
+
+The workflow is **validated by dry run, not executed end to end here**: Snakemake lints
+clean, the full DAG resolves to 59 jobs across the three assembly routes, the stage
+selection works, and the sample-sheet validation rejects bad input. The tools themselves
+(Flye, Bakta, CheckM2, AMRFinderPlus and the rest) need their conda environments and
+databases, which is a real run on a real machine. `test/make_test_data.py` builds a
+synthetic three-isolate dataset with a known SNP topology for that purpose.
+
+## The scripts
+
+Each script works on a folder of input files, runs one tool per sample and writes one
+output folder per sample. The tool version is in the header of each script. They run on
+Linux with one conda environment per tool, on a workstation or on the UBELIX SLURM cluster.
 
 ### 01_read_qc
 | Script | Tool | Purpose |
@@ -58,24 +140,44 @@ conda environment per tool, on a workstation or on the UBELIX SLURM cluster.
 | `snippy_core-genome.sh` | snippy-core, Gubbins 3.4, snp-sites 2.5.1, snp-dists 0.8.2, IQ-TREE 3.0.1 | Core-genome alignment, recombination removal, SNP distance matrix and ML tree |
 | `syri.sh` | SyRI 1.7.1 | Synteny and structural rearrangements between two genomes |
 
-## Setup
+### Running a script
 
-1. Create the conda environment named at the top of each script (for example `bakta_env`,
+1. Create the conda environment named at the top of the script (for example `bakta_env`,
    `snippy_env`, `amrfinder_env`).
-2. Download the databases and point the scripts to them:
+2. Download the databases and point the scripts at them:
    ```bash
    cp config/databases.example.sh config/databases.sh   # then edit DB_DIR
    source config/databases.sh
    ```
 3. Put the input files in the folder named at the top of the script (for example `INPUT/`),
-   check the thread number, and run it:
+   check the thread count, and run it:
    ```bash
    bash 04_annotation/bakta.sh
    ```
 
-The two assembly pipelines (`hybrid_assembly_pipeline.sh`, `longread_assembly_pipeline.sh`) call
-step scripts from a `Pipeline_scripts/` folder in the working directory (`unicycler_step.sh` or
-`flye_assembly_step.sh`, then `polishing_step.sh`). These step scripts are not in this repository.
+The two assembly scripts (`hybrid_assembly_pipeline.sh`, `longread_assembly_pipeline.sh`)
+call step scripts from a `Pipeline_scripts/` folder in the working directory
+(`unicycler_step.sh` or `flye_assembly_step.sh`, then `polishing_step.sh`). Those step
+scripts are not in this repository; the Snakemake workflow covers the same ground.
+
+## Layout
+
+```
+workflow/
+  Snakefile              stage selection and the final targets
+  rules/                 common, reads, assembly, assembly_qc, typing, phylo, report, versions
+  envs/                  one conda environment per tool group
+  scripts/               contig renaming, the summary tables, the HTML report
+config/
+  config.yaml            paths, databases, parameters, QC thresholds
+  samples.tsv            sample sheet template
+  databases.example.sh   database paths for the bash scripts
+test/
+  make_test_data.py      synthetic 3-isolate dataset with a known topology
+  config_test.yaml       configuration for that dataset
+01_read_qc/ … 06_comparative_genomics/
+                         the standalone bash scripts
+```
 
 ## Where these scripts were used
 

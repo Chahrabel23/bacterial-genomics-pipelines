@@ -1,0 +1,5 @@
+channels: [conda-forge, bioconda]
+dependencies:
+  - mlst=2.23
+  - ncbi-amrfinderplus=4.0
+  - abricate=1.0

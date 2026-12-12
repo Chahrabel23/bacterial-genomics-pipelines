@@ -1,0 +1,64 @@
+# bacterial-genomics-pipelines: configuration template
+#
+# Copy this file, point it at your data and run:
+#   snakemake --use-conda --cores 16 --configfile config/my_run.yaml
+
+run_id: "RUN001"
+
+# Tab-separated sample sheet: sample, platform (illumina|nanopore|hybrid), fq1, fq2, long
+samples: "config/samples.tsv"
+
+# How far the run goes. Drop stages you do not need; each one implies the ones before it.
+#   assembly      trimmed reads -> assembly
+#   assembly_qc   QUAST, BUSCO, CheckM2 and the combined QC table
+#   annotation    Bakta
+#   typing        MLST, AMRFinderPlus, PlasmidFinder, and the AMR matrix
+#   phylogeny     Snippy core alignment, Gubbins, SNP distances, IQ-TREE
+targets: ["assembly", "assembly_qc", "annotation", "typing", "phylogeny"]
+
+reference:
+  # Required only when targets includes "phylogeny". A closed genome of the same
+  # species as the isolates; a distant reference loses core genome fast.
+  fasta: ""
+
+databases:
+  bakta: "/path/to/bakta/db"
+  checkm2: "/path/to/CheckM2_database/uniref100.KO.1.dmnd"
+  busco: "resources/busco_downloads"
+  amrfinder: ""          # optional; AMRFinderPlus uses its bundled database if empty
+  host_genome: ""        # optional; set to remove host long reads before assembly
+
+params:
+  # reads
+  fastp: "--detect_adapter_for_pe --length_required 50"
+  filtlong: "--min_length 1000 --keep_percent 90 --target_bases 500000000"
+
+  # assembly
+  unicycler: ""
+  flye: ""
+  flye_mode: "--nano-hq"            # --nano-hq, --nano-raw or --pacbio-hifi
+  medaka_model: "r1041_e82_400bps_sup_v5.0.0"   # must match the basecaller
+
+  # annotation and typing
+  genus: ""
+  species: ""
+  bakta: "--keep-contig-headers"
+  mlst_scheme: ""                   # empty lets mlst choose the scheme
+  amrfinder_organism: ""            # e.g. Staphylococcus_aureus; enables point mutations
+  amr_min_identity: 90
+  plasmidfinder_minid: 95
+  plasmidfinder_mincov: 60
+  busco_lineage: "bacteria_odb10"
+
+  # phylogeny
+  snippy: "--mincov 10 --minfrac 0.9"
+  gubbins: "--filter-percentage 25"
+  iqtree_model: "GTR+G+ASC"
+  iqtree_bootstrap: 1000
+
+  # Reported as flags in the QC table, not used to drop anything
+  qc_thresholds:
+    max_contigs: 500
+    min_n50: 20000
+    min_completeness: 90.0
+    max_contamination: 5.0
